@@ -1,0 +1,33 @@
+[project]
+name = "invoicelens"
+version = "1.0.0"
+description = "AI invoice extraction (UBL / PDF / photo) with deterministic validation and a human-in-the-loop review queue"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["E501"]  # the formatter owns line length; long literals (SQL, prompts, messages) are fine
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501", "RUF001", "RUF003"]
+"tools/*" = ["E501"]
+"invoicelens/infrastructure/heuristic.py" = ["RUF001"]  # Turkish labels
+"invoicelens/application/prompt.py" = ["E501"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["testcontainers.*", "fpdf.*", "pypdf.*", "PIL.*", "defusedxml.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["integration: needs Docker (PostgreSQL via Testcontainers)"]
