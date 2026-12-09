@@ -13,12 +13,13 @@ CREATE TABLE documents (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Known suppliers (the vendor master). Used to catch "right VKN, wrong name" extractions with trigram similarity.
+-- Known suppliers (the vendor master). Looked up by tax id (primary key); the registered name is then compared with
+-- the extracted one using pg_trgm similarity() to catch "right VKN, wrong company" extractions. No trigram index:
+-- the lookup is by key, and a GIN index on name would never be used (see docs/database.md).
 CREATE TABLE vendors (
     tax_id text PRIMARY KEY CHECK (tax_id ~ '^[0-9]{10,11}$'),
     name   text NOT NULL
 );
-CREATE INDEX vendors_name_trgm ON vendors USING gin (name gin_trgm_ops);
 
 CREATE TABLE invoices (
     id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
