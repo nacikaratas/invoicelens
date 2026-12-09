@@ -51,7 +51,7 @@ def _bbox(raw: Any) -> BBox | None:
     if not (isinstance(raw, list) and len(raw) == 4 and all(isinstance(v, int | float) for v in raw)):
         return None
     x, y, w, h = (float(v) for v in raw)
-    if not (0 <= x and 0 <= y and 0 < w and 0 < h and x + w <= 1.001 and y + h <= 1.001):
+    if not (x >= 0 and y >= 0 and w > 0 and h > 0 and x + w <= 1.001 and y + h <= 1.001):
         return None
     return BBox(x, y, w, h)
 
