@@ -1,0 +1,88 @@
+-- 1. review queue (least confident first), partial index
+ total  | to_review 
+--------+-----------
+ 200000 |      1000
+(1 row)
+
+                                    QUERY PLAN                                     
+-----------------------------------------------------------------------------------
+ Limit (actual rows=10 loops=1)
+   Buffers: shared hit=12
+   ->  Index Scan using invoices_review_queue on invoices (actual rows=10 loops=1)
+         Buffers: shared hit=12
+ Planning:
+   Buffers: shared hit=178 read=2 dirtied=1
+ Planning Time: 1.730 ms
+ Execution Time: 0.147 ms
+(8 rows)
+
+-- 2. same query without the partial index
+BEGIN
+DROP INDEX
+                                QUERY PLAN                                 
+---------------------------------------------------------------------------
+ Limit (actual rows=10 loops=1)
+   Buffers: shared hit=4636
+   ->  Gather Merge (actual rows=10 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=4636
+         ->  Sort (actual rows=8 loops=3)
+               Sort Key: min_confidence, created_at
+               Sort Method: top-N heapsort  Memory: 26kB
+               Buffers: shared hit=4636
+               Worker 0:  Sort Method: top-N heapsort  Memory: 26kB
+               Worker 1:  Sort Method: top-N heapsort  Memory: 26kB
+               ->  Parallel Seq Scan on invoices (actual rows=333 loops=3)
+                     Filter: (status = 'needs_review'::text)
+                     Rows Removed by Filter: 66333
+                     Buffers: shared hit=4548
+ Planning:
+   Buffers: shared hit=150
+ Planning Time: 1.425 ms
+ Execution Time: 18.712 ms
+(20 rows)
+
+ROLLBACK
+-- 3. index sizes
+            index             |  size   
+------------------------------+---------
+ invoices_one_live_per_number | 14 MB
+ invoices_pkey                | 8552 kB
+ invoices_document_id_key     | 8520 kB
+ invoices_created_at          | 1272 kB
+ invoices_review_queue        | 56 kB
+(5 rows)
+
+-- 4. duplicate detection lookup (unique partial index)
+                                         QUERY PLAN                                         
+--------------------------------------------------------------------------------------------
+ Index Scan using invoices_one_live_per_number on invoices (actual rows=1 loops=1)
+   Index Cond: ((seller_tax_id = '1234567808'::text) AND (invoice_number = 'N-4242'::text))
+   Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=149
+ Planning Time: 1.436 ms
+ Execution Time: 0.116 ms
+(7 rows)
+
+-- 5. SKIP LOCKED claim
+                                                    QUERY PLAN                                                    
+------------------------------------------------------------------------------------------------------------------
+ Limit (actual rows=1 loops=1)
+   ->  LockRows (actual rows=1 loops=1)
+         ->  Index Scan using invoices_review_queue on invoices (actual rows=1 loops=1)
+               Filter: ((status = 'needs_review'::text) AND ((claimed_until IS NULL) OR (claimed_until < now())))
+ Planning Time: 1.931 ms
+ Execution Time: 0.114 ms
+(6 rows)
+
+-- 6. vendor check: primary-key lookup, then similarity() on the single row (50k vendors)
+                            QUERY PLAN                            
+------------------------------------------------------------------
+ Index Scan using vendors_pkey on vendors (actual rows=1 loops=1)
+   Index Cond: (tax_id = '0000004242'::text)
+ Planning Time: 0.261 ms
+ Execution Time: 0.328 ms
+(4 rows)
+
